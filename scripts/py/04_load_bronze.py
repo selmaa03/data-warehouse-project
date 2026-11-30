@@ -64,9 +64,6 @@ try:
     schema, table = table_name.split('.')
 
     with engine.begin() as conn:
-      logging.info(f'Truncating {table_name}...')
-      conn.execute(text(f'TRUNCATE TABLE {schema}.{table}'))
-
       logging.info(f'Inserting {len(df)} rows into {table_name}...')
       df.to_sql(
           name=table,
