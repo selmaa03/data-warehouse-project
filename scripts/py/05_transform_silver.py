@@ -65,10 +65,7 @@ def clean_orders(engine):
         logging.warning(f"Removed {duplicate_count} duplicate order records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.orders to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.orders;"))
-
         logging.info("Loading data into silver.orders...")
         df.to_sql(
             name='orders',
@@ -108,10 +105,7 @@ def clean_catogary_name_translateion(engine):
     df = df.drop_duplicates(subset=['product_category_name'])
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.catogary_name_translation table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.catogary_name_translation;"))
-
         logging.info("Loading data into silver.catogary_name_translation...")
         df.to_sql(
             name='catogary_name_translation',
@@ -158,10 +152,7 @@ def clean_customers(engine):
         logging.warning(f"Removed {duplicate_count} duplicate customer records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.customers table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.customers;"))
-
         logging.info("Loading data into silver.customers...")
         df.to_sql(
             name='customers',
@@ -206,10 +197,7 @@ def clean_geolocation(engine):
         logging.warning(f"Removed {duplicate_count} duplicate geolocation records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.geolocation table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.geolocation;"))
-
         logging.info("Loading data into silver.geolocation...")
         df.to_sql(
             name='geolocation',
@@ -263,10 +251,7 @@ def clean_order_items(engine):
         logging.warning(f"Removed {duplicate_count} duplicate order_items records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.order_items table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.order_items;"))
-
         logging.info("Loading data into silver.order_items...")
         df.to_sql(
             name='order_items',
@@ -315,10 +300,7 @@ def clean_order_payments(engine):
         logging.warning(f"Removed {duplicate_count} duplicate order_payments records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.order_payments table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.order_payments;"))
-
         logging.info("Loading data into silver.order_payments...")
         df.to_sql(
             name='order_payments',
@@ -368,10 +350,7 @@ def clean_order_reviews(engine):
         logging.warning(f"Removed {duplicate_count} duplicate order_reviews records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.order_reviews table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.order_reviews;"))
-
         logging.info("Loading data into silver.order_reviews...")
         df.to_sql(
             name='order_reviews',
@@ -431,10 +410,7 @@ def clean_products(engine):
         logging.warning(f"Removed {duplicate_count} duplicate products records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.products table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.products;"))
-
         logging.info("Loading data into silver.products...")
         df.to_sql(
             name='products',
@@ -479,10 +455,7 @@ def clean_sellers(engine):
         logging.warning(f"Removed {duplicate_count} duplicate sellers records.")
 
     # 3. LOAD TO SILVER
-    logging.info("Truncating silver.sellers table to refresh...")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE silver.sellers;"))
-
         logging.info("Loading data into silver.sellers...")
         df.to_sql(
             name='sellers',
