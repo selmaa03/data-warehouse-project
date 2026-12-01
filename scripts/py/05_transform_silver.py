@@ -20,6 +20,27 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 
+def validate_foreign_key(df, child_column, parent_table, parent_column, engine):
+    query = f"""
+        SELECT {parent_column}
+        FROM silver.{parent_table}
+    """
+
+    parent_ids = pd.read_sql(query, con=engine)[parent_column]
+    parent_ids = set(parent_ids.dropna().astype(str).str.strip())
+    invalid_mask = ~df[child_column].isin(parent_ids)
+    invalid_count = invalid_mask.sum()
+
+    if invalid_count > 0:
+        logging.warning(
+            f"{invalid_count} records in {child_column} "
+            f"have no matching record in silver.{parent_table}."
+        )
+
+    valid_df = df.loc[~invalid_mask].copy()
+    return valid_df
+
+
 def clean_orders(engine):
 
     logging.info(">>> Beginning Processing for Table: silver.orders")
@@ -30,6 +51,8 @@ def clean_orders(engine):
 
     # 2. TRANSFORM / CLEAN DATA
     logging.info("Cleaning data...")
+
+    df = df.dropna(subset=['order_id', 'customer_id'])
 
     # Trim trailing/leading spaces from string IDs and statuses, and handling NULLs
     df['order_id'] = df['order_id'].astype(str).str.strip()
@@ -63,6 +86,14 @@ def clean_orders(engine):
     duplicate_count = initial_count - len(df)
     if duplicate_count > 0:
         logging.warning(f"Removed {duplicate_count} duplicate order records.")
+
+    df = validate_foreign_key(
+        df,
+        child_column='customer_id',
+        parent_table='customers',
+        parent_column='customer_id',
+        engine=engine
+    )
 
     # 3. LOAD TO SILVER
     with engine.begin() as conn:
@@ -223,8 +254,8 @@ def clean_order_items(engine):
     # 2. TRANSFORM / CLEAN DATA
     logging.info("Cleaning data...")
 
-    # Drop rows missing the Primary Keys
-    df = df.dropna(subset=['order_id', 'order_item_id'])
+    # Drop rows missing the Primary Keys and Foreign Keys
+    df = df.dropna(subset=['order_item_id', 'order_id', 'product_id', 'seller_id'])
 
     # Trim trailing/leading spaces from string IDs
     df['order_id'] = df['order_id'].astype(str).str.strip()
@@ -249,6 +280,30 @@ def clean_order_items(engine):
     duplicate_count = initial_count - len(df)
     if duplicate_count > 0:
         logging.warning(f"Removed {duplicate_count} duplicate order_items records.")
+
+    df = validate_foreign_key(
+        df,
+        child_column='order_id',
+        parent_table='orders',
+        parent_column='order_id',
+        engine=engine
+    )
+
+    df = validate_foreign_key(
+        df,
+        child_column='product_id',
+        parent_table='products',
+        parent_column='product_id',
+        engine=engine
+    )
+
+    df = validate_foreign_key(
+        df,
+        child_column='seller_id',
+        parent_table='sellers',
+        parent_column='seller_id',
+        engine=engine
+    )
 
     # 3. LOAD TO SILVER
     with engine.begin() as conn:
@@ -277,20 +332,31 @@ def clean_order_payments(engine):
     # 2. TRANSFORM / CLEAN DATA
     logging.info("Cleaning data...")
 
-    # Drop rows missing the Primary Key
+    # Drop rows missing the Primary Keys
     df = df.dropna(subset=['order_id', 'payment_sequential'])
 
-    # Trim trailing/leading spaces from string IDs and ensure letters are lower in payment type, and handling NULLS
+    # Clean IDs and payment type
     df['order_id'] = df['order_id'].astype(str).str.strip()
-    df['payment_type'] = df['payment_type'].fillna('unknown').astype(str).str.strip().str.lower()
 
+    df['payment_type'] = (
+        df['payment_type']
+        .fillna('unknown')
+        .astype(str)
+        .str.strip()
+        .str.lower()
+    )
+
+    # Convert numeric columns
     df['payment_value'] = pd.to_numeric(df['payment_value'], errors='coerce')
-    # Drop rows where payment value is missing or invalid
-    df = df.dropna(subset=['payment_value'])
+    df['payment_sequential'] = pd.to_numeric(df['payment_sequential'], errors='coerce')
+    df['payment_installments'] = pd.to_numeric(df['payment_installments'], errors='coerce')
 
-    # Ensure sequential and installments are integers
-    df['payment_sequential'] = pd.to_numeric(df['payment_sequential'], errors='coerce').fillna(1).astype(int)
-    df['payment_installments'] = pd.to_numeric(df['payment_installments'], errors='coerce').fillna(1).astype(int)
+    # Remove invalid values
+    df = df.dropna(subset=['payment_value', 'payment_sequential', 'payment_installments'])
+
+    # Ensure integer values
+    df['payment_sequential'] = df['payment_sequential'].astype(int)
+    df['payment_installments'] = df['payment_installments'].astype(int)
 
     # Remove duplicates based on the Composite Primary Key (order_id + payment_sequential)
     initial_count = len(df)
@@ -298,6 +364,14 @@ def clean_order_payments(engine):
     duplicate_count = initial_count - len(df)
     if duplicate_count > 0:
         logging.warning(f"Removed {duplicate_count} duplicate order_payments records.")
+
+    df = validate_foreign_key(
+        df,
+        child_column='order_id',
+        parent_table='orders',
+        parent_column='order_id',
+        engine=engine
+    )
 
     # 3. LOAD TO SILVER
     with engine.begin() as conn:
@@ -349,6 +423,14 @@ def clean_order_reviews(engine):
     if duplicate_count > 0:
         logging.warning(f"Removed {duplicate_count} duplicate order_reviews records.")
 
+    df = validate_foreign_key(
+        df,
+        child_column='order_id',
+        parent_table='orders',
+        parent_column='order_id',
+        engine=engine
+    )
+
     # 3. LOAD TO SILVER
     with engine.begin() as conn:
         logging.info("Loading data into silver.order_reviews...")
@@ -376,12 +458,12 @@ def clean_products(engine):
     # 2. TRANSFORM / CLEAN DATA
     logging.info("Cleaning data...")
 
-    # Drop rows missing the product_id
+    # Drop rows missing the Primary Key
     df = df.dropna(subset=['product_id'])
 
     # Trim trailing/leading spaces, and handling NULLs
     df['product_id'] = df['product_id'].astype(str).str.strip()
-    df['product_category_name'] = df['product_category_name'].fillna('Unknown').astype(str).str.strip().str.capitalize()
+    df['product_category_name'] = df['product_category_name'].fillna('Unknown').astype(str).str.strip().str.lower()
 
     # Ensure needed columns are integer
     numeric_cols = [
@@ -435,7 +517,7 @@ def clean_sellers(engine):
     # 2. TRANSFORM / CLEAN DATA
     logging.info("Cleaning data...")
 
-    # Drop rows missing the seller_id
+    # Drop rows missing the Primary Key
     df = df.dropna(subset=['seller_id'])
 
     # Trim trailing/leading spaces
@@ -483,23 +565,28 @@ def run_silver_pipeline():
             logging.info(f"Connected to database: {db_name}")
 
         functions = [
-            clean_orders,
-            clean_catogary_name_translateion,
+            # Parent tables
             clean_customers,
+            clean_sellers,
+            clean_products,
+            clean_catogary_name_translateion,
             clean_geolocation,
+
+            # Dependent tables
+            clean_orders,
             clean_order_items,
             clean_order_payments,
-            clean_order_reviews,
-            clean_products,
-            clean_sellers
+            clean_order_reviews
         ]
 
         for func in functions:
             try:
                 func(engine)
             except Exception:
-                failed_tables.append(func.__name__)
-                logging.exception(f"Error running {func.__name__}")
+                logging.exception(
+                    f"Silver transformation failed: {func.__name__}"
+                )
+                raise
 
         if failed_tables:
             logging.error(f"Failed transformations: {failed_tables}")
