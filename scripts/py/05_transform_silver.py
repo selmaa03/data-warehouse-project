@@ -28,8 +28,10 @@ def validate_foreign_key(df, child_column, parent_table, parent_column, engine):
 
     parent_ids = pd.read_sql(query, con=engine)[parent_column]
     parent_ids = set(parent_ids.dropna().astype(str).str.strip())
-    invalid_mask = ~df[child_column].isin(parent_ids)
-    invalid_count = invalid_mask.sum()
+    child_ids = df[child_column].astype("string").str.strip().replace("", pd.NA)
+
+    invalid_mask = child_ids.notna() & ~child_ids.isin(parent_ids)
+    invalid_count = int(invalid_mask.sum())
 
     if invalid_count > 0:
         logging.warning(
@@ -38,6 +40,8 @@ def validate_foreign_key(df, child_column, parent_table, parent_column, engine):
         )
 
     valid_df = df.loc[~invalid_mask].copy()
+    valid_df[child_column] = child_ids.loc[~invalid_mask].replace({pd.NA: None})
+
     return valid_df
 
 
@@ -55,9 +59,9 @@ def clean_orders(engine):
     df = df.dropna(subset=['order_id', 'customer_id'])
 
     # Trim trailing/leading spaces from string IDs and statuses, and handling NULLs
-    df['order_id'] = df['order_id'].astype(str).str.strip()
-    df['customer_id'] = df['customer_id'].astype(str).str.strip()
-    df['order_status'] = df['order_status'].fillna('unknown').astype(str).str.strip().str.lower()
+    df['order_id'] = df['order_id'].astype("string").str.strip()
+    df['customer_id'] = df['customer_id'].astype("string").str.strip()
+    df['order_status'] = df['order_status'].fillna('unknown').astype('string').str.strip().str.lower()
 
     # Filtering for canceled orders
     initial_count = len(df)
@@ -126,8 +130,8 @@ def clean_catogary_name_translateion(engine):
     df = df.dropna(subset=['product_category_name'])
 
     # Trim trailing/leading spaces and lowercase, and Handling NULLs
-    df['product_category_name'] = df['product_category_name'].astype(str).str.strip().str.lower()
-    df['product_category_name_english'] = df['product_category_name_english'].fillna('unknown').astype(str).str.strip().str.lower()
+    df['product_category_name'] = df['product_category_name'].fillna('unknown').astype('string').str.strip().str.lower()
+    df['product_category_name_english'] = df['product_category_name_english'].fillna('unknown').astype('string').str.strip().str.lower()
 
     # Handle missing values
     df['product_category_name_english'] = df['product_category_name_english'].fillna('unknown')
@@ -166,14 +170,21 @@ def clean_customers(engine):
     df = df.dropna(subset=['customer_id'])
 
     # Trim trailing/leading spaces and format text upper for state and capitalize for city, and handling NULLs
-    df['customer_id'] = df['customer_id'].astype(str).str.strip()
-    df['customer_unique_id'] = df['customer_unique_id'].astype(str).str.strip()
-    df['customer_state'] = df['customer_state'].fillna('UN').astype(str).str.strip().str.upper()
-    df['customer_city'] = df['customer_city'].fillna('Unknown').astype(str).str.strip().str.title()
+    df['customer_id'] = df['customer_id'].astype("string").str.strip()
+    df['customer_unique_id'] = df['customer_unique_id'].astype('string').str.strip()
+    df['customer_state'] = df['customer_state'].fillna('UN').astype('string').str.strip().str.upper()
+    df['customer_city'] = df['customer_city'].fillna('Unknown').astype('string').str.strip().str.title()
 
     # Clean zip code prefixes (cast to string, remove decimal artifact if read as float)
     if 'customer_zip_code_prefix' in df.columns:
-        df['customer_zip_code_prefix'] = df['customer_zip_code_prefix'].fillna('00000').astype(str).str.split('.').str[0].str.strip().str.zfill(5)
+        df['customer_zip_code_prefix'] = (
+            df['customer_zip_code_prefix']
+            .fillna('00000')
+            .astype('string')
+            .str.strip()
+            .str.replace(r'\.0$', '', regex=True)
+            .str.zfill(5)
+        )
 
     # Remove duplicates based on Primary Key (customer_id)
     initial_count = len(df)
@@ -214,11 +225,18 @@ def clean_geolocation(engine):
 
     # Clean zip code prefixes (cast to string, remove decimal artifact if read as float)
     if 'geolocation_zip_code_prefix' in df.columns:
-        df['geolocation_zip_code_prefix'] = df['geolocation_zip_code_prefix'].astype(str).str.split('.').str[0].str.strip().str.zfill(5)
+        df['geolocation_zip_code_prefix'] = (
+            df['geolocation_zip_code_prefix']
+            .fillna('00000')
+            .astype('string')
+            .str.strip()
+            .str.replace(r'\.0$', '', regex=True)
+            .str.zfill(5)
+        )
 
     # Trim trailing/leading spaces and format text upper for state and capitalize for city, and handling NULLs
-    df['geolocation_city'] = df['geolocation_city'].fillna('Unknown').astype(str).str.strip().str.title()
-    df['geolocation_state'] = df['geolocation_state'].fillna('Unknown').astype(str).str.strip().str.upper()
+    df['geolocation_city'] = df['geolocation_city'].fillna('Unknown').astype('string').str.strip().str.title()
+    df['geolocation_state'] = df['geolocation_state'].fillna('UN').astype('string').str.strip().str.upper()
 
     # Remove duplicates based on Primary Key (customer_id)
     initial_count = len(df)
@@ -258,9 +276,9 @@ def clean_order_items(engine):
     df = df.dropna(subset=['order_item_id', 'order_id', 'product_id', 'seller_id'])
 
     # Trim trailing/leading spaces from string IDs
-    df['order_id'] = df['order_id'].astype(str).str.strip()
-    df['product_id'] = df['product_id'].astype(str).str.strip()
-    df['seller_id'] = df['seller_id'].astype(str).str.strip()
+    df['order_id'] = df['order_id'].astype("string").str.strip()
+    df['product_id'] = df['product_id'].astype("string").str.strip()
+    df['seller_id'] = df['seller_id'].astype("string").str.strip()
 
     df['price'] = pd.to_numeric(df['price'], errors='coerce')
     df['freight_value'] = pd.to_numeric(df['freight_value'], errors='coerce')
@@ -336,15 +354,8 @@ def clean_order_payments(engine):
     df = df.dropna(subset=['order_id', 'payment_sequential'])
 
     # Clean IDs and payment type
-    df['order_id'] = df['order_id'].astype(str).str.strip()
-
-    df['payment_type'] = (
-        df['payment_type']
-        .fillna('unknown')
-        .astype(str)
-        .str.strip()
-        .str.lower()
-    )
+    df['order_id'] = df['order_id'].astype("string").str.strip()
+    df['payment_type'] = (df['payment_type'].fillna('unknown').astype('string').str.strip().str.lower())
 
     # Convert numeric columns
     df['payment_value'] = pd.to_numeric(df['payment_value'], errors='coerce')
@@ -404,10 +415,10 @@ def clean_order_reviews(engine):
     df = df.dropna(subset=['order_id','review_id'])
 
     # Trim trailing/leading spaces
-    df['order_id'] = df['order_id'].astype(str).str.strip()
-    df['review_id'] = df['review_id'].astype(str).str.strip()
-    df['review_comment_title'] = df['review_comment_title'].fillna('Unknown').astype(str).str.strip().str.title()
-    df['review_comment_message'] = df['review_comment_message'].fillna('No Comment Provided').astype(str).str.strip().str.capitalize()
+    df['order_id'] = df['order_id'].astype("string").str.strip()
+    df['review_id'] = df['review_id'].astype("string").str.strip()
+    df['review_comment_title'] = df['review_comment_title'].fillna('Unknown').astype('string').str.strip().str.title()
+    df['review_comment_message'] = df['review_comment_message'].fillna('No Comment Provided').astype('string').str.strip()
 
     # Convert NVARCHAR date strings to actual Pandas Datetime objects
     df['review_creation_date'] = pd.to_datetime(df['review_creation_date'], errors='coerce')
@@ -462,8 +473,8 @@ def clean_products(engine):
     df = df.dropna(subset=['product_id'])
 
     # Trim trailing/leading spaces, and handling NULLs
-    df['product_id'] = df['product_id'].astype(str).str.strip()
-    df['product_category_name'] = df['product_category_name'].fillna('Unknown').astype(str).str.strip().str.lower()
+    df['product_id'] = df['product_id'].astype("string").str.strip()
+    df['product_category_name'] = df['product_category_name'].fillna('unknown').astype('string').str.strip().str.lower()
 
     # Ensure needed columns are integer
     numeric_cols = [
@@ -521,13 +532,20 @@ def clean_sellers(engine):
     df = df.dropna(subset=['seller_id'])
 
     # Trim trailing/leading spaces
-    df['seller_id'] = df['seller_id'].astype(str).str.strip()
-    df['seller_city'] = df['seller_city'].fillna('Unknown').astype(str).str.strip().str.title()
-    df['seller_state'] = df['seller_state'].fillna('UN').astype(str).str.strip().str.upper()
+    df['seller_id'] = df['seller_id'].astype("string").str.strip()
+    df['seller_city'] = df['seller_city'].fillna('Unknown').astype('string').str.strip().str.title()
+    df['seller_state'] = df['seller_state'].fillna('UN').astype('string').str.strip().str.upper()
 
     # Clean zip code prefixes (cast to string, remove decimal artifact if read as float)
     if 'seller_zip_code_prefix' in df.columns:
-        df['seller_zip_code_prefix'] = df['seller_zip_code_prefix'].fillna('00000').astype(str).str.split('.').str[0].str.strip().str.zfill(5)
+        df['seller_zip_code_prefix'] = (
+            df['seller_zip_code_prefix']
+            .fillna('00000')
+            .astype('string')
+            .str.strip()
+            .str.replace(r'\.0$', '', regex=True)
+            .str.zfill(5)
+        )
 
     # Remove duplicates based on the Primary Key (seller_id)
     initial_count = len(df)
