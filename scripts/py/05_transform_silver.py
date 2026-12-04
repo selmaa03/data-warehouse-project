@@ -1,13 +1,13 @@
 '''
 Step 5:
 This script:
-- Reads your bronze CSV data.
-- Validate Foreign Keys.
+- Reads your data from bronze.
 - Checks for NULLs and Duplicates in Primary Key. ( Expectation: No Result )
 - Drops duplicates and rows missing critical IDs or timestamps.
 - Converts all relevant timestamp columns to pandas datetime (handling nulls).
 - Filters out canceled orders (if any).
 - Renames columns to more standardized silver layer names.
+- Validate Foreign Keys.
 '''
 
 import logging
