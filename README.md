@@ -1,5 +1,5 @@
 # Data Warehouse Project
-Building an end-to-end data warehouse using SQL Server, AWS S3, ETL pipelines, dimensional modeling, and analytics.
+Building an end-to-end data warehouse using SQL Server, AWS S3, ETL pipeline, Pandas, SQLAlchemy, DuckDB, Parquet, and Star Schema.
 
 ## Project Overview
 This project implements a modern data warehouse architecture using SQL Server and AWS S3. The solution ingests CSV datasets, stores them in a multi-layered data lake, applies data cleaning and transformation processes, and loads them into an analytical data model to support reporting and decision-making.
