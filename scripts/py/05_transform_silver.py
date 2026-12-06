@@ -28,7 +28,7 @@ def validate_foreign_key(df, child_column, parent_table, parent_column, engine):
     """
 
     parent_ids = pd.read_sql(query, con=engine)[parent_column]
-    parent_ids = set(parent_ids.dropna().astype(str).str.strip())
+    parent_ids = set(parent_ids.dropna().astype("string").str.strip())
     child_ids = df[child_column].astype("string").str.strip().replace("", pd.NA)
 
     invalid_mask = child_ids.notna() & ~child_ids.isin(parent_ids)
